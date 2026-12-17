@@ -1,0 +1,8 @@
+websockets
+google-genai
+sounddevice
+python-dotenv
+
+[dev]
+pytest
+pytest-asyncio
