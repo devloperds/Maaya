@@ -13,8 +13,11 @@ from voice_agent.server.providers.base import (
     TurnCompleteEvent,
     VoiceProvider,
 )
-from voice_agent.server.providers.gemini_live import GeminiLiveProvider
-from voice_agent.server.session import AgentSession
+from voice_agent.server.providers.gemini_live import (
+    DEFAULT_SYSTEM_INSTRUCTION,
+    GeminiLiveProvider,
+)
+from voice_agent.server.session import AgentSession, OUTBOUND_CALL_START_PROMPT
 from voice_agent.server.tools.basic import build_default_registry, get_current_time
 from voice_agent.server.tools.registry import ToolRegistry
 from voice_agent.shared import protocol
@@ -60,6 +63,8 @@ class FakeProvider(VoiceProvider):
 
     async def send_text(self, text: str) -> None:
         self.sent_texts.append(text)
+        if text == OUTBOUND_CALL_START_PROMPT:
+            return
         if self.use_tool:
             await self._queue.put(
                 ToolCallEvent(call_id="call-1", name="ping", args={"city": "Bangalore"})
@@ -102,7 +107,7 @@ async def test_session_text_round_trip():
     assert decoded[0] == {"type": "ready"}
     assert {"type": "transcript", "role": "agent", "text": "Hello from Gemini"} in decoded
     assert {"type": "turn_complete"} in decoded
-    assert provider.sent_texts == ["hi"]
+    assert provider.sent_texts == [OUTBOUND_CALL_START_PROMPT, "hi"]
     assert provider.closed is True
 
 
@@ -137,6 +142,7 @@ async def test_session_executes_tool_call():
         "role": "agent",
         "text": "Weather in Bangalore: sunny",
     } in decoded
+    assert provider.sent_texts == [OUTBOUND_CALL_START_PROMPT, "weather in Bangalore"]
     assert provider.tool_results == [("call-1", "ping", {"city": "Bangalore", "ok": True})]
 
 
@@ -185,7 +191,14 @@ def test_default_tools_and_gemini_config():
     config = provider._build_config()
     assert config.response_modalities == [types.Modality.AUDIO]
     assert config.output_audio_transcription is not None
+    assert config.system_instruction == DEFAULT_SYSTEM_INSTRUCTION
+    assert "Phase 2: EOI Cold Call Script" in DEFAULT_SYSTEM_INSTRUCTION
+    assert "exclusive source" in DEFAULT_SYSTEM_INSTRUCTION
+    assert "late November / early December" in DEFAULT_SYSTEM_INSTRUCTION
     assert config.tools is not None
+
+    campaign_provider = GeminiLiveProvider(settings=settings)
+    assert campaign_provider._build_config().tools is None
 
     msg = types.LiveServerMessage(
         server_content=types.LiveServerContent(

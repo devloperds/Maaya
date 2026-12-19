@@ -1,8 +1,11 @@
 import asyncio
 
 from google import genai
+from google.genai import types
 
 from voice_agent.config import load_settings
+from voice_agent.server.providers.gemini_live import DEFAULT_SYSTEM_INSTRUCTION
+from voice_agent.server.session import OUTBOUND_CALL_START_PROMPT
 
 
 async def main() -> None:
@@ -14,15 +17,16 @@ async def main() -> None:
         api_key=settings.gemini_api_key,
         http_options={"api_version": "v1beta"},
     )
-    config = {
-        "response_modalities": ["AUDIO"],
-        "output_audio_transcription": {},
-    }
+    config = types.LiveConnectConfig(
+        response_modalities=[types.Modality.AUDIO],
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+        system_instruction=DEFAULT_SYSTEM_INSTRUCTION,
+    )
 
     audio_bytes = 0
     transcript = ""
     async with client.aio.live.connect(model=settings.model, config=config) as session:
-        await session.send_realtime_input(text="Say hello in one short sentence.")
+        await session.send_realtime_input(text=OUTBOUND_CALL_START_PROMPT)
         async for response in session.receive():
             content = response.server_content
             if content is None:

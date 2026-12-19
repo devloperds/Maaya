@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections.abc import AsyncIterator
 from typing import Protocol
 
 from voice_agent.server.providers.base import (
@@ -16,10 +17,16 @@ from voice_agent.shared import protocol
 
 log = logging.getLogger(__name__)
 
+OUTBOUND_CALL_START_PROMPT = (
+    "Begin the outbound call now using the approved opening in your system "
+    "instructions. The prospect's name is unavailable, so omit the name and do not "
+    "invent campaign details."
+)
+
 
 class WebSocketLike(Protocol):
     async def send(self, message: str | bytes) -> None: ...
-    def __aiter__(self): ...
+    def __aiter__(self) -> AsyncIterator[str | bytes]: ...
 
 
 class AgentSession:
@@ -75,6 +82,7 @@ class AgentSession:
 
         self._started = True
         self._pump_task = asyncio.create_task(self._pump_provider_events())
+        await self._handle_text(OUTBOUND_CALL_START_PROMPT)
         await self._ws.send(protocol.encode(protocol.READY))
 
     async def _handle_text(self, text: str) -> None:

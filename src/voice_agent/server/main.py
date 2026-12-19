@@ -10,7 +10,6 @@ from websockets.http11 import Request, Response
 from voice_agent.config import Settings, load_settings, setup_logging
 from voice_agent.server.providers.gemini_live import GeminiLiveProvider
 from voice_agent.server.session import AgentSession
-from voice_agent.server.tools.basic import build_default_registry
 
 log = logging.getLogger(__name__)
 
@@ -177,9 +176,8 @@ def process_request(connection: ServerConnection, request: Request) -> Response 
 async def handle(websocket: ServerConnection, settings: Settings) -> None:
     """Runs once per connected client."""
     log.info("client connected")
-    tools = build_default_registry()
-    provider = GeminiLiveProvider(settings=settings, tools=tools)
-    session = AgentSession(websocket=websocket, provider=provider, tools=tools)
+    provider = GeminiLiveProvider(settings=settings)
+    session = AgentSession(websocket=websocket, provider=provider)
     try:
         await session.run()
     finally:
