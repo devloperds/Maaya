@@ -64,3 +64,4 @@ class ToolRegistry:
             return {"result": result}
         except Exception as exc:
             return {"error": f"{type(exc).__name__}: {exc}"}
+

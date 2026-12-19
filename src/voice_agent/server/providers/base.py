@@ -78,3 +78,4 @@ class VoiceProvider(ABC):
     @abstractmethod
     def events(self) -> AsyncIterator[ProviderEvent]:
         """Yield normalized events emitted by the model."""
+

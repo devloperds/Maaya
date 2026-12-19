@@ -67,7 +67,8 @@ class GeminiLiveProvider(VoiceProvider):
             tool_list.append(types.Tool(function_declarations=self._tools.declarations()))
 
         return types.LiveConnectConfig(
-            response_modalities=["TEXT"],
+            response_modalities=["AUDIO"],
+            output_audio_transcription=types.AudioTranscriptionConfig(),
             system_instruction=self._system_instruction,
             tools=tool_list or None,
         )
@@ -123,10 +124,7 @@ class GeminiLiveProvider(VoiceProvider):
     async def send_text(self, text: str) -> None:
         if self._session is None:
             raise ProviderError("provider is not connected")
-        await self._session.send_client_content(
-            turns=types.Content(role="user", parts=[types.Part(text=text)]),
-            turn_complete=True,
-        )
+        await self._session.send_realtime_input(text=text)
 
     async def send_audio(self, chunk: bytes) -> None:
         if self._session is None:
@@ -191,7 +189,7 @@ class GeminiLiveProvider(VoiceProvider):
 
         if content.model_turn and content.model_turn.parts:
             for part in content.model_turn.parts:
-                if part.text:
+                if part.text and not getattr(part, "thought", False):
                     events.append(TextEvent(text=part.text))
                 if part.inline_data and part.inline_data.data:
                     events.append(AudioEvent(data=part.inline_data.data))

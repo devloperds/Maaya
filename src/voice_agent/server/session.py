@@ -147,3 +147,4 @@ class AgentSession:
         if self._started:
             self._started = False
             await self._provider.close()
+

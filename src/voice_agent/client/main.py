@@ -1,74 +1,91 @@
 import asyncio
-import logging
-import sys
-
-from websockets.exceptions import WebSocketException
+import contextlib
 
 from voice_agent.client.connection import Connection
+from voice_agent.client.microphone import Microphone
+from voice_agent.client.speaker import Speaker
 from voice_agent.config import load_settings, setup_logging
 from voice_agent.shared import protocol
 
-log = logging.getLogger(__name__)
 
+class Client:
+    def __init__(self, conn: Connection, mic: Microphone, speaker: Speaker) -> None:
+        self._conn = conn
+        self._mic = mic
+        self._speaker = speaker
+        self._ready = asyncio.Event()
+        self._pending: dict[str, str] = {}  # transcript text per role, until the turn ends
 
-async def receive_loop(conn: Connection) -> None:
-    """Print messages received from the voice agent server."""
-    async for raw in conn.messages():
-        if isinstance(raw, bytes):
-            continue
-        try:
-            msg = protocol.decode(raw)
-        except protocol.ProtocolError as exc:
-            log.warning("invalid server message: %s", exc)
-            continue
+    async def send_audio(self) -> None:
+        # Start the mic only once the model is connected, so no stale audio is sent.
+        await self._ready.wait()
+        self._mic.start()
+        async for chunk in self._mic.chunks():
+            await self._conn.send_audio(chunk)
 
-        msg_type = msg["type"]
-        if msg_type == protocol.READY:
-            print("Server ready. Type a message and press Enter (type 'quit' to exit).", flush=True)
-        elif msg_type == protocol.TRANSCRIPT:
+    async def receive(self) -> None:
+        async for message in self._conn.messages():
+            if isinstance(message, bytes):
+                self._speaker.play(message)
+                continue
+            try:
+                msg = protocol.decode(message)
+            except protocol.ProtocolError as exc:
+                print(f"[bad message from server] {exc}")
+                continue
+            self._handle_event(msg)
+
+    def _handle_event(self, msg: dict) -> None:
+        kind = msg["type"]
+        if kind == protocol.READY:
+            self._ready.set()
+            print("Connected. Start talking. Press Ctrl+C to quit.")
+        elif kind == protocol.TRANSCRIPT:
             role = msg.get("role", "agent")
-            text = msg.get("text", "")
-            print(f"{role}: {text}", flush=True)
-        elif msg_type == protocol.ERROR:
-            print(f"error: {msg.get('message', '')}", file=sys.stderr, flush=True)
-        else:
-            log.debug("received event: %s", msg)
+            self._pending[role] = self._pending.get(role, "") + msg.get("text", "")
+        elif kind == protocol.INTERRUPTED:
+            self._speaker.clear()  # stop talking immediately
+            self._flush()
+        elif kind == protocol.TURN_COMPLETE:
+            self._flush()
+        elif kind == protocol.TOOL_CALL:
+            print(f"[tool] {msg.get('name')}")
+        elif kind == protocol.ERROR:
+            print(f"[error] {msg.get('message')}")
 
-
-async def send_loop(conn: Connection) -> None:
-    """Read lines from stdin and send them to the server."""
-    while True:
-        line = await asyncio.to_thread(sys.stdin.readline)
-        if not line:
-            break
-        text = line.strip()
-        if not text:
-            continue
-        if text.lower() in {"quit", "exit"}:
-            break
-        await conn.send_event(protocol.TEXT, text=text)
-
-    await conn.send_event(protocol.STOP)
+    def _flush(self) -> None:
+        for role in ("user", "agent"):
+            text = self._pending.pop(role, "").strip()
+            if text:
+                print(f"[{role}] {text}")
 
 
 async def main() -> None:
     settings = load_settings()
     setup_logging(settings.log_level)
     url = f"ws://{settings.host}:{settings.port}"
-    log.info("connecting to %s", url)
 
+    mic = Microphone()
+    speaker = Speaker()
     async with Connection(url) as conn:
+        client = Client(conn, mic, speaker)
         await conn.send_event(protocol.START)
-        receiver = asyncio.create_task(receive_loop(conn))
+        speaker.start()
+        tasks = [
+            asyncio.create_task(client.receive()),
+            asyncio.create_task(client.send_audio()),
+        ]
         try:
-            await send_loop(conn)
-            await asyncio.wait_for(receiver, timeout=2.0)
-        except asyncio.TimeoutError:
-            pass
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()  # re-raise any error instead of hiding it
         finally:
-            if not receiver.done():
-                receiver.cancel()
-            await asyncio.gather(receiver, return_exceptions=True)
+            for task in tasks:
+                task.cancel()
+            with contextlib.suppress(Exception):
+                await conn.send_event(protocol.STOP)
+            mic.stop()
+            speaker.stop()
 
 
 if __name__ == "__main__":
@@ -76,6 +93,3 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         pass
-    except (OSError, WebSocketException) as exc:
-        logging.getLogger(__name__).error("connection failed: %s", exc)
-        sys.exit(1)

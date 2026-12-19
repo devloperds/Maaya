@@ -16,3 +16,5 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+
+dependencies = ["websockets", "google-genai", "sounddevice", "python-dotenv", "tzdata"]

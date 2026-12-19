@@ -133,3 +133,4 @@ def build_default_registry() -> ToolRegistry:
         fn=get_weather,
     )
     return registry
+

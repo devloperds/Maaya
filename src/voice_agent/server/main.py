@@ -7,15 +7,10 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
-<<<<<<< HEAD
-from voice_agent.config import load_settings, setup_logging
-from voice_agent.shared import protocol
-=======
 from voice_agent.config import Settings, load_settings, setup_logging
 from voice_agent.server.providers.gemini_live import GeminiLiveProvider
 from voice_agent.server.session import AgentSession
 from voice_agent.server.tools.basic import build_default_registry
->>>>>>> dff0dd9d2048b84096ad70f61b4affcefc1bb4b4
 
 log = logging.getLogger(__name__)
 
@@ -105,15 +100,11 @@ INDEX_HTML = """<!doctype html>
           append("system", "Connected to server.");
         } else if (msg.type === "transcript") {
           append(msg.role || "agent", (msg.role || "agent") + ": " + (msg.text || ""));
-<<<<<<< HEAD
-        } else if (msg.type === "error") {
-=======
         } else if (msg.type === "tool_call") {
           append("system", "tool: " + msg.name + "(" + JSON.stringify(msg.args || {}) + ")");
         } else if (msg.type === "error") {
           statusEl.textContent = "Error";
           statusEl.className = "error";
->>>>>>> dff0dd9d2048b84096ad70f61b4affcefc1bb4b4
           append("error", "error: " + (msg.message || ""));
         }
       });
@@ -183,30 +174,6 @@ def process_request(connection: ServerConnection, request: Request) -> Response 
     return connection.respond(HTTPStatus.NOT_FOUND, "Not found\n")
 
 
-<<<<<<< HEAD
-async def handle(websocket: ServerConnection) -> None:
-    """Runs once per connected client."""
-    log.info("client connected")
-    try:
-        async for message in websocket:
-            if isinstance(message, bytes):
-                continue  # audio is handled from step 4
-            try:
-                msg = protocol.decode(message)
-            except protocol.ProtocolError as exc:
-                await websocket.send(protocol.encode(protocol.ERROR, message=str(exc)))
-                continue
-
-            if msg["type"] == protocol.START:
-                await websocket.send(protocol.encode(protocol.READY))
-            elif msg["type"] == protocol.TEXT:
-                text = msg.get("text", "")
-                await websocket.send(
-                    protocol.encode(protocol.TRANSCRIPT, role="agent", text=f"echo: {text}")
-                )
-            elif msg["type"] == protocol.STOP:
-                break
-=======
 async def handle(websocket: ServerConnection, settings: Settings) -> None:
     """Runs once per connected client."""
     log.info("client connected")
@@ -215,7 +182,6 @@ async def handle(websocket: ServerConnection, settings: Settings) -> None:
     session = AgentSession(websocket=websocket, provider=provider, tools=tools)
     try:
         await session.run()
->>>>>>> dff0dd9d2048b84096ad70f61b4affcefc1bb4b4
     finally:
         log.info("client disconnected")
 
@@ -224,14 +190,10 @@ async def main() -> None:
     settings = load_settings()
     setup_logging(settings.log_level)
     async with serve(
-<<<<<<< HEAD
-        handle, settings.host, settings.port, process_request=process_request
-=======
         lambda ws: handle(ws, settings),
         settings.host,
         settings.port,
         process_request=process_request,
->>>>>>> dff0dd9d2048b84096ad70f61b4affcefc1bb4b4
     ) as server:
         log.info(
             "listening on http://%s:%d (ws://%s:%d)",

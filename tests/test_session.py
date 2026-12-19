@@ -183,12 +183,13 @@ def test_default_tools_and_gemini_config():
     )
     provider = GeminiLiveProvider(settings=settings, tools=registry)
     config = provider._build_config()
-    assert config.response_modalities == ["TEXT"]
+    assert config.response_modalities == [types.Modality.AUDIO]
+    assert config.output_audio_transcription is not None
     assert config.tools is not None
 
     msg = types.LiveServerMessage(
         server_content=types.LiveServerContent(
-            model_turn=types.Content(role="model", parts=[types.Part(text="26C in Bangalore")]),
+            output_transcription=types.Transcription(text="26C in Bangalore"),
             turn_complete=True,
         )
     )
